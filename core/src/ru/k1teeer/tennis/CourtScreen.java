@@ -22,6 +22,9 @@ abstract class CourtScreen extends ScreenAdapter {
     }
 
     @Override public void resize(int width, int height) {
+        if (width <= 0 || height <= 0) return;
+        float worldHeight = Math.max(TennisGame.HEIGHT, TennisGame.WIDTH * (float) height / width);
+        game.viewport.setWorldSize(TennisGame.WIDTH, worldHeight);
         game.viewport.update(width, height, true);
     }
 

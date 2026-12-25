@@ -10,8 +10,7 @@ final class MenuScreen extends CourtScreen {
     private static final float MARGIN = 38, CONTENT = 564;
     private static final float BALL_X = MARGIN, BALL_Y = 207, BALL_W = CONTENT / 4, BALL_H = 109;
     private static final float START_Y = 98, START_H = 81;
-    private static final float HERO_Y = 359, HERO_H = 470;
-    private enum Action { NONE, PLAY, RULES, SOUND, BACK }
+    private enum Action { NONE, PLAY, APPEARANCE, RULES, SOUND, BACK }
     private boolean rules;
     private final float[] swatchScale = {1, 1, 1, 1};
     private float previewBlend = 1, marker, pressDepth, reveal = 1;
@@ -29,8 +28,9 @@ final class MenuScreen extends CourtScreen {
     private Action actionAt() {
         if (rules) return inside(MARGIN, 55, CONTENT, 77) ? Action.BACK : Action.NONE;
         if (inside(MARGIN, START_Y, CONTENT, START_H)) return Action.PLAY;
-        if (inside(MARGIN, 26, 260, 66)) return Action.RULES;
-        if (inside(380, 26, 222, 66)) return Action.SOUND;
+        if (inside(MARGIN, 26, 174, 66)) return Action.RULES;
+        if (inside(220, 26, 200, 66)) return Action.APPEARANCE;
+        if (inside(428, 26, 174, 66)) return Action.SOUND;
         return Action.NONE;
     }
 
@@ -76,6 +76,7 @@ final class MenuScreen extends CourtScreen {
                 if (pressedBall < 0 && released == pressed) {
                     switch (released) {
                         case PLAY: game.play(); break;
+                        case APPEARANCE: game.appearance(); break;
                         case RULES: showRules(true); break;
                         case SOUND: game.toggleSound(); break;
                         case BACK: showRules(false); break;
@@ -96,6 +97,7 @@ final class MenuScreen extends CourtScreen {
             @Override public boolean keyDown(int key) {
                 if (rules && (key == Input.Keys.ESCAPE || key == Input.Keys.BACK)) showRules(false);
                 else if (!rules && (key == Input.Keys.SPACE || key == Input.Keys.ENTER)) game.play();
+                else if (!rules && key == Input.Keys.C) game.appearance();
                 else if (!rules && (key == Input.Keys.LEFT || key == Input.Keys.RIGHT)) {
                     int offset = key == Input.Keys.LEFT ? -1 : 1;
                     selectBall((game.selectedBall + offset + TennisGame.BALLS.length) % TennisGame.BALLS.length);
@@ -129,15 +131,23 @@ final class MenuScreen extends CourtScreen {
 
     private void renderMenu() {
         game.batch.begin();
-        game.batch.draw(game.menuRacket, 0, HERO_Y, TennisGame.WIDTH, HERO_H);
+        float height = game.viewport.getWorldHeight();
+        float offset = game.layoutLift();
+        float backgroundWidth = game.menuBackground.getWidth() * height / game.menuBackground.getHeight();
+        backgroundWidth = Math.max(TennisGame.WIDTH, backgroundWidth);
+        float backgroundHeight = game.menuBackground.getHeight() * backgroundWidth / game.menuBackground.getWidth();
+        game.batch.draw(game.menuBackground, (TennisGame.WIDTH - backgroundWidth) / 2,
+                (height - backgroundHeight) / 2, backgroundWidth, backgroundHeight);
+        game.batch.draw(game.menuShade, 0, 0, TennisGame.WIDTH, 535);
+        float ballY = 436 + offset * .46f;
         float mix = Interpolation.sine.apply(previewBlend);
         if (mix < 1) {
             game.batch.setColor(1, 1, 1, 1 - mix);
-            game.batch.draw(game.menuBalls[previousBall], 65, 436 - 8 * mix, 105, 105);
+            game.batch.draw(game.menuBalls[previousBall], 65, ballY - 8 * mix, 105, 105);
         }
         game.batch.setColor(1, 1, 1, mix);
-        game.batch.draw(game.menuBalls[game.selectedBall], 65, 436 + (1 - mix) * 13, 105, 105);
-        game.batch.setColor(TennisGame.AQUA);
+        game.batch.draw(game.menuBalls[game.selectedBall], 65, ballY + (1 - mix) * 13, 105, 105);
+        game.batch.setColor(TennisGame.VIOLET);
         game.batch.draw(game.pixel, marker - 25, BALL_Y + 4, 50, 2);
         game.batch.setColor(Color.WHITE);
         for (int i = 0; i < TennisGame.BALLS.length; i++) {
@@ -148,9 +158,9 @@ final class MenuScreen extends CourtScreen {
         float down = game.reduceMotion ? 0 : pressDepth * 2;
         primary(MARGIN, START_Y - down, CONTENT, START_H, pressDepth);
         buttonArrow(529, START_Y + 25 - down, false);
-        text(game.small, "Настольный теннис", TennisGame.AQUA, MARGIN, 1081);
-        text(game.title, "Центральный", TennisGame.INK, MARGIN - 3, 1022);
-        text(game.title, "корт", TennisGame.INK, MARGIN - 3, 949);
+        text(game.small, "Настольный теннис", TennisGame.VIOLET, MARGIN, 1081 + offset);
+        text(game.title, "Центральный", TennisGame.INK, MARGIN - 3, 1022 + offset);
+        text(game.title, "корт", TennisGame.INK, MARGIN - 3, 949 + offset);
         text(game.small, "Цвет мяча", TennisGame.INK, MARGIN, 351);
         for (int i = 0; i < TennisGame.BALLS.length; i++) {
             center(game.tiny, TennisGame.BALL_NAMES[i],
@@ -158,28 +168,32 @@ final class MenuScreen extends CourtScreen {
         }
         text(game.medium, "Начать матч", TennisGame.BG, 61, 152 - down);
         text(game.small, "Как играть", TennisGame.INK, MARGIN, 66);
-        right(game.small, game.soundOn ? "Звук вкл." : "Звук выкл.", TennisGame.MUTED, 380, 66, 222);
+        center(game.small, "Оформление", TennisGame.VIOLET, 220, 66, 200);
+        right(game.small, game.soundOn ? "Звук вкл." : "Звук выкл.", TennisGame.MUTED, 428, 66, 174);
         fadeIn();
         game.batch.end();
     }
 
     private void renderRules() {
         game.batch.begin();
+        float offset = game.layoutLift();
         game.batch.setColor(TennisGame.LINE);
-        for (int y : new int[]{982, 800, 569}) game.batch.draw(game.pixel, MARGIN, y, CONTENT, 1);
+        game.batch.draw(game.pixel, MARGIN, 982 + offset, CONTENT, 1);
+        game.batch.draw(game.pixel, MARGIN, 800 + offset * .78f, CONTENT, 1);
+        game.batch.draw(game.pixel, MARGIN, 569 + offset * .50f, CONTENT, 1);
         game.batch.setColor(Color.WHITE);
         primary(MARGIN, 55, CONTENT, 77, pressDepth);
         buttonArrow(55, 78, true);
-        text(game.big, "Как играть", TennisGame.INK, MARGIN, 1085);
-        text(game.medium, "Ракетка", TennisGame.AQUA, MARGIN, 944);
-        lines(892, "Веди пальцем по своей половине стола.",
+        text(game.big, "Как играть", TennisGame.INK, MARGIN, 1085 + offset);
+        text(game.medium, "Ракетка", TennisGame.AQUA, MARGIN, 944 + offset);
+        lines(892 + offset, "Веди пальцем по своей половине стола.",
                 "Ракетка отбивает мяч после отскока.");
-        text(game.medium, "Подкрутка", TennisGame.AQUA, MARGIN, 761);
-        lines(709, "При касании веди ракетку справа налево.",
+        text(game.medium, "Подкрутка", TennisGame.VIOLET, MARGIN, 761 + offset * .78f);
+        lines(709 + offset * .78f, "При касании веди ракетку справа налево.",
                 "Мяч закрутится влево. Движение слева",
                 "направо закрутит мяч вправо.");
-        text(game.medium, "Подача и счёт", TennisGame.AQUA, MARGIN, 528);
-        lines(476, "На подаче мяч отскакивает с обеих сторон.",
+        text(game.medium, "Подача и счёт", TennisGame.AQUA, MARGIN, 528 + offset * .50f);
+        lines(476 + offset * .50f, "На подаче мяч отскакивает с обеих сторон.",
                 "Подающий меняется каждые два очка.",
                 "При 10:10 подающий меняется после очка.",
                 "Партия до 11 очков с отрывом в два.",
@@ -193,7 +207,7 @@ final class MenuScreen extends CourtScreen {
         if (game.reduceMotion || reveal >= 1) return;
         float opacity = 1 - Interpolation.sineOut.apply(reveal);
         game.batch.setColor(TennisGame.BG.r, TennisGame.BG.g, TennisGame.BG.b, opacity);
-        game.batch.draw(game.pixel, 0, 0, TennisGame.WIDTH, TennisGame.HEIGHT);
+        game.batch.draw(game.pixel, 0, 0, TennisGame.WIDTH, game.viewport.getWorldHeight());
         game.batch.setColor(Color.WHITE);
     }
 

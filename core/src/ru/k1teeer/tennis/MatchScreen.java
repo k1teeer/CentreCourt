@@ -10,6 +10,7 @@ import com.badlogic.gdx.math.MathUtils;
 
 final class MatchScreen extends CourtScreen {
     private static final float CX = 320, CY = 549, X_SCALE = 304, Y_SCALE = 258;
+    private static final float FIELD_BOTTOM = 149, FIELD_HEIGHT = 800;
     private static final float STEP = 1f / 144;
     private static final Color GUIDE = Color.valueOf("A0B4BA");
     final CourtMatch match;
@@ -39,11 +40,11 @@ final class MatchScreen extends CourtScreen {
             @Override public boolean touchDown(int x, int y, int pointer, int button) {
                 touch(x, y);
                 if (paused || finished()) return true;
-                if (inside(516, 1031, 84, 75)) {
+                if (inside(506, 1031 + game.layoutLift(), 96, 75)) {
                     pauseMatch();
                     return true;
                 }
-                if (finger == -1 && inside(18, 68, 604, 482)) {
+                if (finger == -1 && inside(0, 68, TennisGame.WIDTH, sy(0) - 68)) {
                     finger = pointer;
                     moveToTouch();
                     return true;
@@ -93,10 +94,11 @@ final class MatchScreen extends CourtScreen {
     }
 
     private void panelTap() {
-        if (inside(122, 515, 396, 65)) {
+        float offset = panelOffset();
+        if (inside(122, 515 + offset, 396, 65)) {
             if (finished()) game.play();
             else paused = false;
-        } else if (inside(122, 443, 396, 60)) {
+        } else if (inside(122, 443 + offset, 396, 60)) {
             game.menu();
         }
     }
@@ -104,8 +106,8 @@ final class MatchScreen extends CourtScreen {
     private boolean finished() { return match.phase == CourtMatch.Phase.FINISHED; }
 
     private void moveToTouch() {
-        float depth = (touch.y + 43 - CY) / Y_SCALE;
-        match.target((touch.x - CX) / (X_SCALE * perspective(depth)), depth);
+        float depth = (touch.y + 43 - sy(0)) / (Y_SCALE * fieldScaleY());
+        match.target((touch.x - CX) / (X_SCALE * fieldScaleX() * perspective(depth)), depth);
     }
 
     private void keyboard() {
@@ -148,10 +150,13 @@ final class MatchScreen extends CourtScreen {
         visual.interpolate(previous, match, tick / STEP);
         clear();
         game.batch.begin();
-        game.batch.draw(game.matchTable, 0, 149, TennisGame.WIDTH, 800);
+        float fieldWidth = TennisGame.WIDTH * fieldScaleX();
+        game.batch.draw(game.tables[game.selectedTable], CX - fieldWidth / 2, FIELD_BOTTOM,
+                fieldWidth, FIELD_HEIGHT * fieldScaleY());
         guides();
         drawRacket(visual.cpuX, visual.cpuY, false, visual.cpuSwing);
-        game.batch.draw(game.matchNet, 65, CY - 23, 510, 40);
+        float netWidth = 510 * fieldScaleX();
+        game.batch.draw(game.matchNet, CX - netWidth / 2, fieldY(CY - 23), netWidth, 40 * fieldScaleY());
         drawRacket(visual.playerX, visual.playerY, true, visual.playerSwing);
         if (!finished() && (match.phase != CourtMatch.Phase.BETWEEN || noticeTime < .15f)) drawBall();
         scoreboard();
@@ -222,7 +227,7 @@ final class MatchScreen extends CourtScreen {
         }
         if (match.phase != CourtMatch.Phase.BETWEEN && !finished()) {
             float x = sx(visual.x, visual.y), y = sy(visual.y);
-            if (x >= 19 && x <= 621 && y >= 150 && y <= 942) {
+            if (x >= 19 && x <= 621 && y >= fieldY(150) && y <= fieldY(942)) {
                 float width = 21 + Math.min(14, visual.z * 26);
                 game.batch.setColor(.02f, .05f, .065f, .80f - Math.min(.38f, visual.z * .59f));
                 game.batch.draw(game.softDot, x - width / 2, y - width * .30f, width, width * .60f);
@@ -231,7 +236,7 @@ final class MatchScreen extends CourtScreen {
         game.batch.setColor(Color.WHITE);
     }
     private void drawRacket(float x, float y, boolean player, float swing) {
-        Texture sprite = player ? game.playerRacket : game.cpuRacket;
+        Texture sprite = player ? game.rackets[game.selectedRacket] : game.cpuRacket;
         float width = 105 * perspective(y);
         float height = width * sprite.getHeight() / sprite.getWidth();
         float anchorX = width * .50f;
@@ -244,7 +249,7 @@ final class MatchScreen extends CourtScreen {
 
     private void drawBall() {
         float x = sx(visual.x, visual.y), y = sy(visual.y);
-        if (x < 19 || x > 621 || y < 150 || y > 942) return;
+        if (x < 19 || x > 621 || y < fieldY(150) || y > fieldY(942)) return;
         float ballY = lift(y, visual.z);
         float alpha = match.phase == CourtMatch.Phase.BETWEEN ? Math.max(0, 1 - noticeTime / .15f) : 1;
         if (!game.reduceMotion && match.phase == CourtMatch.Phase.RALLY) {
@@ -265,12 +270,12 @@ final class MatchScreen extends CourtScreen {
 
     private void trail(float x, float y) {
         boolean spin = Math.abs(match.spin) > .3f;
-        Color tint = spin ? TennisGame.AQUA : TennisGame.INK;
+        Color tint = spin ? TennisGame.VIOLET : TennisGame.INK;
         int length = Math.min(spin ? 16 : 9, trailCount);
         for (int i = 0; i < length; i++) {
             int index = (trailHead - 1 - i + TRAIL) % TRAIL;
             float px = sx(trailX[index], trailY[index]), py = lift(sy(trailY[index]), trailZ[index]);
-            if (px < 32 || px > 608 || py < 151 || py > 939) break;
+            if (px < 32 || px > 608 || py < fieldY(151) || py > fieldY(939)) break;
             float distance = (float) Math.hypot(px - x, py - y);
             float fresh = 1 - i / (float) (length + 1);
             if (distance > 68 || distance < .1f) { x = px; y = py; continue; }
@@ -285,33 +290,34 @@ final class MatchScreen extends CourtScreen {
         }
     }
 
-    private float lift(float y, float height) { return Math.min(936, y + 77 * height); }
+    private float lift(float y, float height) { return Math.min(fieldY(936), y + 77 * height); }
 
     private void scoreboard() {
+        float offset = game.layoutLift();
         game.batch.setColor(TennisGame.LINE);
-        game.batch.draw(game.pixel, 319.5f, 956, 1, 64);
-        game.batch.draw(game.pixel, 38, 1047, 564, 1);
+        game.batch.draw(game.pixel, 319.5f, 956 + offset, 1, 64);
+        game.batch.draw(game.pixel, 38, 1047 + offset, 564, 1);
         if (!paused && !finished()) {
-            float x = match.score.server() == CourtMatch.PLAYER ? 173 : 467;
-            game.batch.setColor(TennisGame.AQUA);
-            game.batch.draw(game.pixel, x - 13, 946, 26, 2);
+            boolean player = match.score.server() == CourtMatch.PLAYER;
+            float x = player ? 173 : 467;
+            game.batch.setColor(player ? TennisGame.AQUA : TennisGame.VIOLET);
+            game.batch.draw(game.pixel, x - 13, 946 + offset, 26, 2);
         }
         game.batch.setColor(TennisGame.INK);
-        game.batch.draw(game.pixel, 553, 1061, 4, 17);
-        game.batch.draw(game.pixel, 562, 1061, 4, 17);
+        game.batch.draw(game.pixel, 553, 1061 + offset, 4, 17);
+        game.batch.draw(game.pixel, 562, 1061 + offset, 4, 17);
         game.batch.setColor(Color.WHITE);
 
         int gameNumber = Math.min(5, match.score.finishedGames.size() + (match.score.winner < 0 ? 1 : 0));
-        text(game.tiny, "Партия " + gameNumber, TennisGame.MUTED, 38, 1084);
+        text(game.tiny, "Партия " + gameNumber, TennisGame.MUTED, 38, 1084 + offset);
         center(game.small, match.score.games[0] + " — " + match.score.games[1],
-                TennisGame.INK, 231, 1084, 178);
-        center(game.tiny, "ВЫ", TennisGame.AQUA, 42, 1029, 262);
-        center(game.tiny, "КОМПЬЮТЕР", TennisGame.MUTED, 336, 1029, 262);
+                TennisGame.INK, 231, 1084 + offset, 178);
+        center(game.tiny, "ВЫ", TennisGame.AQUA, 42, 1029 + offset, 262);
+        center(game.tiny, "КОМПЬЮТЕР", TennisGame.VIOLET, 336, 1029 + offset, 262);
         for (int side = 0; side < 2; side++) {
             float flash = game.reduceMotion ? 0 : pointFlash[side] * pointFlash[side];
-            float offset = flash * 8;
             center(game.title, pointsText[side], flash > .32f ? TennisGame.AQUA : TennisGame.INK,
-                    side == 0 ? 42 : 336, 1008 - offset, 262);
+                    side == 0 ? 42 : 336, 1008 + offset - flash * 8, 262);
         }
         if (paused || finished() || match.phase == CourtMatch.Phase.BETWEEN) return;
         String guide = "";
@@ -320,7 +326,7 @@ final class MatchScreen extends CourtScreen {
             guide = finger < 0 ? "Коснись стола для подачи" : "Ваша подача";
         else if (match.phase == CourtMatch.Phase.READY || match.phase == CourtMatch.Phase.TOSS)
             guide = match.score.server() == CourtMatch.PLAYER ? "Ваша подача" : "Подаёт компьютер";
-        center(game.small, guide, match.spinNotice > 0 ? TennisGame.AQUA : TennisGame.INK, 73, 132, 494);
+        center(game.small, guide, match.spinNotice > 0 ? TennisGame.VIOLET : TennisGame.INK, 73, 132, 494);
     }
 
     private void pointNotice() {
@@ -331,13 +337,13 @@ final class MatchScreen extends CourtScreen {
 
     private void shade(float opacity) {
         game.batch.setColor(TennisGame.BG.r, TennisGame.BG.g, TennisGame.BG.b, opacity);
-        game.batch.draw(game.pixel, 0, 0, TennisGame.WIDTH, TennisGame.HEIGHT);
+        game.batch.draw(game.pixel, 0, 0, TennisGame.WIDTH, game.viewport.getWorldHeight());
         game.batch.setColor(Color.WHITE);
     }
 
     private void panel() {
         float progress = game.reduceMotion ? 1 : Interpolation.sineOut.apply(Math.min(1, overlayTime / OVERLAY_SECONDS));
-        float y = (1 - progress) * -13;
+        float y = panelOffset();
         shade(.72f * progress);
         game.batch.setColor(TennisGame.DARK);
         game.batch.draw(game.pixel, 74, 420 + y, 492, 291);
@@ -355,6 +361,11 @@ final class MatchScreen extends CourtScreen {
         buttonArrow(460, 531 + y, false);
         text(game.small, paused ? "Продолжить" : "Новый матч", TennisGame.BG, 147, 559 + y);
         text(game.small, "В главное меню", TennisGame.INK, 122, 487 + y);
+    }
+
+    private float panelOffset() {
+        float progress = game.reduceMotion ? 1 : Interpolation.sineOut.apply(Math.min(1, overlayTime / OVERLAY_SECONDS));
+        return game.layoutLift() * .5f - (1 - progress) * 13;
     }
 
     private static final class Pose {
@@ -383,6 +394,12 @@ final class MatchScreen extends CourtScreen {
         return .99f - .10f * depth / CourtMatch.TABLE_END;
     }
 
-    private float sx(float x, float y) { return CX + x * X_SCALE * perspective(y); }
-    private float sy(float y) { return CY + y * Y_SCALE; }
+    private float fieldScaleX() {
+        return 1 + .11f * MathUtils.clamp(game.layoutLift() / 160, 0, 1);
+    }
+
+    private float fieldScaleY() { return 1 + game.layoutLift() / FIELD_HEIGHT; }
+    private float fieldY(float y) { return FIELD_BOTTOM + (y - FIELD_BOTTOM) * fieldScaleY(); }
+    private float sx(float x, float y) { return CX + x * X_SCALE * fieldScaleX() * perspective(y); }
+    private float sy(float y) { return fieldY(CY + y * Y_SCALE); }
 }

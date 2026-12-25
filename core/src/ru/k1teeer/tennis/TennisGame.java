@@ -20,22 +20,26 @@ public final class TennisGame extends Game {
     static final Color PANEL = Color.valueOf("191D21"), LINE = Color.valueOf("353B40");
     static final Color INK = Color.valueOf("F3F4F4"), MUTED = Color.valueOf("B3B7BD");
     static final Color AQUA = Color.valueOf("85CED1"), SILVER = Color.valueOf("B3B7BD");
+    static final Color VIOLET = Color.valueOf("CBADFF"), VIOLET_DARK = Color.valueOf("2E2141");
     static final Color[] BALLS = {AQUA, INK, Color.valueOf("A2A9B0"), Color.valueOf("292D34")};
     static final String[] BALL_NAMES = {"Голубой", "Белый", "Серый", "Чёрный"};
+    static final String[] SKIN_NAMES = {"Голубой", "Аметист", "Графит"};
 
     FitViewport viewport;
     SpriteBatch batch;
     BitmapFont tiny, small, medium, big, title;
-    Texture menuRacket, matchTable, matchNet, primaryButton, buttonArrow;
-    Texture playerRacket, cpuRacket, softDot, bounceRing, pixel;
+    Texture menuBackground, menuShade, matchNet, primaryButton, buttonArrow;
+    Texture cpuRacket, softDot, bounceRing, pixel;
+    final Texture[] tables = new Texture[SKIN_NAMES.length], rackets = new Texture[SKIN_NAMES.length];
     final Texture[] menuBalls = new Texture[BALLS.length];
     final Texture[] matchBalls = new Texture[BALLS.length];
     Preferences prefs;
-    int selectedBall;
+    int selectedBall, selectedTable, selectedRacket;
     boolean soundOn;
     private Sound hit, bounce, call;
     private MenuScreen menu;
     final boolean reduceMotion;
+    private volatile int topInset;
 
     public TennisGame() { this(false); }
 
@@ -43,14 +47,21 @@ public final class TennisGame extends Game {
 
     @Override public void create() {
         prefs = Gdx.app.getPreferences("centre-court");
-        selectedBall = Math.max(0, Math.min(BALLS.length - 1, prefs.getInteger("ball", 0)));
+        selectedBall = savedIndex("ball", BALLS.length);
+        selectedTable = savedIndex("table", tables.length);
+        selectedRacket = savedIndex("racket", rackets.length);
         soundOn = prefs.getBoolean("sound", true);
         viewport = new FitViewport(WIDTH, HEIGHT);
         batch = new SpriteBatch();
-        menuRacket = texture("interface/hero-racket.png");
-        matchTable = texture("interface/match-table.jpg");
+        menuBackground = texture("interface/menu-studio.jpg");
+        menuShade = texture("interface/menu-shade.png");
+        tables[0] = texture("interface/match-table.jpg");
+        tables[1] = texture("interface/table-amethyst.jpg");
+        tables[2] = texture("interface/table-graphite.jpg");
         matchNet = texture("interface/match-net.png");
-        playerRacket = texture("interface/racket-soft-player.png");
+        rackets[0] = texture("interface/racket-soft-player.png");
+        rackets[1] = texture("interface/racket-amethyst.png");
+        rackets[2] = texture("interface/racket-graphite.png");
         cpuRacket = texture("interface/racket-soft-cpu.png");
         primaryButton = texture("interface/primary-button.png");
         buttonArrow = texture("interface/arrow.png");
@@ -99,6 +110,10 @@ public final class TennisGame extends Game {
         setScreen(menu);
     }
 
+    void appearance() {
+        setScreen(new AppearanceScreen(this));
+    }
+
     void play() {
         setScreen(new MatchScreen(this, System.nanoTime()));
     }
@@ -106,6 +121,25 @@ public final class TennisGame extends Game {
     void saveBall(int index) {
         selectedBall = index;
         prefs.putInteger("ball", index).flush();
+    }
+
+    void saveSkin(boolean table, int index) {
+        if (table) selectedTable = index;
+        else selectedRacket = index;
+        prefs.putInteger(table ? "table" : "racket", index).flush();
+    }
+
+    private int savedIndex(String key, int count) {
+        return Math.max(0, Math.min(count - 1, prefs.getInteger(key)));
+    }
+
+    public void setTopInset(int pixels) {
+        topInset = pixels;
+    }
+
+    float layoutLift() {
+        float safeTop = topInset * viewport.getWorldHeight() / Math.max(1, viewport.getScreenHeight());
+        return viewport.getWorldHeight() - HEIGHT - safeTop;
     }
 
     void toggleSound() {
@@ -131,7 +165,9 @@ public final class TennisGame extends Game {
     @Override public void dispose() {
         for (Texture preview : menuBalls) if (preview != null) preview.dispose();
         for (Texture ball : matchBalls) if (ball != null) ball.dispose();
-        for (Disposable item : new Disposable[]{batch, menuRacket, matchTable, matchNet, playerRacket, cpuRacket,
+        for (Texture table : tables) if (table != null) table.dispose();
+        for (Texture racket : rackets) if (racket != null) racket.dispose();
+        for (Disposable item : new Disposable[]{batch, menuBackground, menuShade, matchNet, cpuRacket,
                 primaryButton, buttonArrow, softDot, bounceRing, pixel, tiny, small, medium, big, title, hit, bounce, call})
             if (item != null) item.dispose();
     }

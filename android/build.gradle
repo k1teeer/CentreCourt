@@ -1,0 +1,52 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'ru.k1teeer.tennis'
+    compileSdk 33
+    buildToolsVersion '36.0.0'
+
+    defaultConfig {
+        applicationId 'ru.k1teeer.tennis'
+        minSdk 21
+        targetSdk 33
+        versionCode 1
+        versionName '1.0'
+    }
+
+    sourceSets.main {
+        manifest.srcFile 'AndroidManifest.xml'
+        java.srcDirs = ['src']
+        res.srcDirs = ['res']
+        assets.srcDirs = ['../assets']
+        jniLibs.srcDirs = ["$buildDir/natives"]
+    }
+}
+
+configurations { natives }
+
+dependencies {
+    implementation project(':core')
+    implementation "com.badlogicgames.gdx:gdx-backend-android:$gdxVersion"
+    ['armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'].each { abi ->
+        natives "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-$abi"
+        natives "com.badlogicgames.gdx:gdx-freetype-platform:$gdxVersion:natives-$abi"
+    }
+}
+
+tasks.register('copyAndroidNatives') {
+    inputs.files configurations.natives
+    outputs.dir "$buildDir/natives"
+    doLast {
+        configurations.natives.files.each { jar ->
+            def abi = jar.name.split('natives-').last().replace('.jar', '')
+            copy {
+                from zipTree(jar)
+                include '*.so'
+                into "$buildDir/natives/$abi"
+            }
+        }
+    }
+}
+
+preBuild.dependsOn copyAndroidNatives
+

@@ -1,0 +1,2 @@
+rootProject.name = 'CentreCourt'
+include 'core', 'android', 'desktop'
